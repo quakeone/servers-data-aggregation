@@ -39,36 +39,42 @@ namespace ServersDataAggregation.Query.Master
                 && bytes[offset + 2] == 0x54;
         }
 
+        // Entry sizes: type byte + address + 2 byte port
+        const int IPV4_ENTRY_LENGTH = 1 + 4 + 2;
+        const int IPV6_ENTRY_LENGTH = 1 + 16 + 2;
+
+        /// <summary>
+        /// Reads the entry at offset. newOffset always moves forward: past the entry, or to the
+        /// end of the packet if the entry is unknown or truncated, as there's no way to resync.
+        /// </summary>
         public ServerAddress? GetAddress(byte[] bytes, int offset, out int newOffset)
         {
-            newOffset = offset;
-            if (bytes[offset++] == '\\') // ipv4
+            var remaining = bytes.Length - offset;
+            var type = bytes[offset];
+
+            if (type == '\\' && remaining >= IPV4_ENTRY_LENGTH)
             {
-                newOffset = offset + 6;
-                var port = bytes[offset + 4] << 8 | bytes[offset + 5];
+                newOffset = offset + IPV4_ENTRY_LENGTH;
                 return new ServerAddress
                 {
-                    Address = $"{(int)bytes[offset++]}.{(int)bytes[offset++]}.{(int)bytes[offset++]}.{(int)bytes[offset++]}",
-                    Port = port,
+                    Address = $"{bytes[offset + 1]}.{bytes[offset + 2]}.{bytes[offset + 3]}.{bytes[offset + 4]}",
+                    Port = bytes[offset + 5] << 8 | bytes[offset + 6],
                     Type = AddressType.IPv4
                 };
-            } 
-            else if (bytes[offset++] == '/') //ipv6
-            {
-                newOffset = offset += 18;
-                // var port = bytes[4] << 4 | bytes[5];
-                //for()
-                //return new ServerAddress
-                //{
-                //    Address = $"{(int)bytes[0]}.{(int)bytes[1]}.{(int)bytes[2]}.{(int)bytes[3]}",
-                //    Port = port,
-                //    Type = AddressType.IPv4
-                //};
             }
+
+            if (type == '/' && remaining >= IPV6_ENTRY_LENGTH)
+            {
+                // IPv6 servers aren't supported yet, skip
+                newOffset = offset + IPV6_ENTRY_LENGTH;
+                return null;
+            }
+
+            newOffset = bytes.Length;
             return null;
         }
 
-        private ServerAddress[] ParseBytes(byte[] pBytes)
+        internal ServerAddress[] ParseBytes(byte[] pBytes)
         {
             int byteCounter = 0;
             if (pBytes[byteCounter++] != 0xff) throw new Exception("bad bytes");
